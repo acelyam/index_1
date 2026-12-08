@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MARİFET - Temassız Bilgi Yarışması</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body {
+      background: #0f172a;
+      color: #f8fafc;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .app-container {
+      width: 100%;
+      max-width: 860px;
+      background: #1e293b;
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+      border: 1px solid #334155;
+    }
+    .top-bar {
+      background: #1e1e2e;
+      padding: 16px 24px;
+      border-bottom: 1px solid #334155;
+    }
+    .header-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    .title { font-size: 1.1rem; font-weight: 700; color: #94a3b8; letter-spacing: 0.5px; }
+    .score {
+      font-size: 1.25rem;
+      font-weight: 800;
+      color: #00dcff;
+      background: rgba(0, 220, 255, 0.12);
+      padding: 6px 14px;
+      border-radius: 999px;
+    }
+    .question-box {
+      font-size: 1.25rem;
+      font-weight: 600;
+      color: #ffffff;
+      min-height: 36px;
+      line-height: 1.4;
+    }
+    .stage {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: #020617;
+      overflow: hidden;
+    }
+    video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform: scaleX(-1); /* Ayna görüntüsü */
+    }
+    .guides {
+      position: absolute;
+      bottom: 18px;
+      left: 18px;
+      right: 18px;
+      display: flex;
+      justify-content: space-between;
+      pointer-events: none;
+    }
+    .guide-badge {
+      padding: 10px 18px;
+      border-radius: 10px;
+      font-weight: 700;
+      font-size: 1rem;
+      background: rgba(15, 23, 42, 0.8);
+      backdrop-filter: blur(6px);
+      border: 2px solid transparent;
+      transition: transform 0.15s ease;
+    }
+    .guide-left { color: #4ade80; border-color: rgba(74, 222, 128, 0.5); }
+    .guide-right { color: #f87171; border-color: rgba(248, 113, 113, 0.5); }
+    .feedback-banner {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      padding: 18px 32px;
+      border-radius: 14px;
+      font-size: 1.4rem;
+      font-weight: 800;
+      text-align: center;
+      background: rgba(15, 23, 42, 0.92);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+      display: none;
+      z-index: 10;
+    }
+    .overlay-center {
+      position: absolute;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.88);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      padding: 24px;
+      text-align: center;
+      z-index: 20;
+    }
+    .btn {
+      background: #0ea5e9;
+      color: #fff;
+      border: none;
+      padding: 12px 28px;
+      font-size: 1.05rem;
+      font-weight: 700;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    .btn:hover { background: #0284c7; }
+    .btn:disabled { background: #475569; cursor: not-allowed; }
+    .status-text { color: #cbd5e1; font-size: 1rem; max-width: 480px; }
+  </style>
+</head>
+<body>
+
+  <div class="app-container">
+    <div class="top-bar">
+      <div class="header-row">
+        <span class="title">MARİFET • TEMASSIZ BİLGİ YARIŞMASI</span>
+        <span class="score" id="scoreDisplay">PUAN: 0 / 40</span>
+      </div>
+      <div class="question-box" id="questionDisplay">Başlamak için kamerayı etkinleştirin.</div>
+    </div>
+
+    <div class="stage">
+      <video id="webcam" autoplay playsinline muted></video>
+
+      <div class="feedback-banner" id="feedbackBanner"></div>
+
+      <div class="guides" id="guides" style="display: none;">
+        <div class="guide-badge guide-left">« SOLA EĞİL: DOĞRU</div>
+        <div class="guide-badge guide-right">SAĞA EĞİL: YANLIŞ »</div>
+      </div>
+
+      <div class="overlay-center" id="startOverlay">
+        <p class="status-text" id="statusText">Yapay zekâ yüz modeli hazırlanıyor...</p>
+        <button class="btn" id="startBtn" disabled>Kamerayı Başlat</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { FaceLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+
+    // Branşınıza göre kolayca değiştirebileceğiniz sorular (Soru, Doğru Cevap: "DOGRU" veya "YANLIS")
+    const sorular = [
+      ["Makine öğrenmesi örnek verilerden örüntü çıkarır.", "DOGRU"],
+      ["Spyder, yapay zekâ modelinin kendisidir.", "YANLIS"],
+      ["Görsel veride çeşitlilik modelin doğruluğunu artırır.", "DOGRU"],
+      ["Yapay zekâ her zaman insan denetimi olmadan kullanılmalıdır.", "YANLIS"]
+    ];
+
+    const video = document.getElementById("webcam");
+    const scoreDisplay = document.getElementById("scoreDisplay");
+    const questionDisplay = document.getElementById("questionDisplay");
+    const feedbackBanner = document.getElementById("feedbackBanner");
+    const guides = document.getElementById("guides");
+    const startOverlay = document.getElementById("startOverlay");
+    const statusText = document.getElementById("statusText");
+    const startBtn = document.getElementById("startBtn");
+
+    let faceLandmarker = null;
+    let puan = 0;
+    let soruNo = 0;
+    let sonSecimZamani = 0;
+    let donutBitis = 0;
+    let sonVideoZamani = -1;
+    let calisiyor = false;
+
+    async function modeliYukle() {
+      try {
+        const vision = await FilesetResolver.forVisionTasks(
+          "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+        );
+        faceLandmarker = await FaceLandmarker.createFromOptions(vision, {
+          baseOptions: {
+            modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
+            delegate: "GPU"
+          },
+          runningMode: "VIDEO",
+          numFaces: 1
+        });
+        statusText.textContent = "Model hazır! Başınızı sola (DOĞRU) veya sağa (YANLIŞ) eğerek soruları yanıtlayın.";
+        startBtn.disabled = false;
+      } catch (err) {
+        statusText.textContent = "Model yüklenemedi. İnternet bağlantınızı kontrol edip sayfayı yenileyin.";
+        console.error(err);
+      }
+    }
+
+    function arayuzuGuncelle() {
+      scoreDisplay.textContent = `PUAN: ${puan} / ${sorular.length * 10}`;
+      if (soruNo < sorular.length) {
+        questionDisplay.textContent = `SORU ${soruNo + 1}: ${sorular[soruNo][0]}`;
+        guides.style.display = "flex";
+      } else {
+        questionDisplay.textContent = `YARIŞMA BİTTİ! TEBRİKLER! Toplam Puan: ${puan} / ${sorular.length * 10}`;
+        guides.style.display = "none";
+        statusText.textContent = `Yarışma tamamlandı! Skorunuz: ${puan} / ${sorular.length * 10}`;
+        startBtn.textContent = "Yeniden Başla";
+        startOverlay.style.display = "flex";
+      }
+    }
+
+    function oyunuSifirla() {
+      puan = 0;
+      soruNo = 0;
+      sonSecimZamani = performance.now() / 1000;
+      donutBitis = 0;
+      feedbackBanner.style.display = "none";
+      startOverlay.style.display = "none";
+      arayuzuGuncelle();
+    }
+
+    startBtn.addEventListener("click", async () => {
+      if (!calisiyor) {
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720 } });
+          video.srcObject = stream;
+          video.addEventListener("loadeddata", () => {
+            calisiyor = true;
+            oyunuSifirla();
+            tahminDongusu();
+          }, { once: true });
+        } catch (err) {
+          statusText.textContent = "Kamera izni alınamadı. Tarayıcı ayarlarından kameraya izin verin.";
+        }
+      } else {
+        oyunuSifirla();
+      }
+    });
+
+    function tahminDongusu() {
+      const simdiMs = performance.now();
+      const simdiSn = simdiMs / 1000;
+
+      if (simdiSn < donutBitis) {
+        feedbackBanner.style.display = "block";
+      } else {
+        feedbackBanner.style.display = "none";
+      }
+
+      if (video.currentTime !== sonVideoZamani && faceLandmarker && soruNo < sorular.length) {
+        sonVideoZamani = video.currentTime;
+        const sonuc = faceLandmarker.detectForVideo(video, simdiMs);
+
+        if (sonuc.faceLandmarks && sonuc.faceLandmarks.length > 0 && (simdiSn - sonSecimZamani > 2.5)) {
+          const noktalar = sonuc.faceLandmarks[0];
+          // Ayna görüntüsünde başı sola eğmek (ekranın soluna) 263. noktanın (sol göz) aşağı inmesi demektir
+          const egim = noktalar[263].y - noktalar[33].y;
+
+          let secim = null;
+          if (egim > 0.045) {
+            secim = "DOGRU";
+          } else if (egim < -0.045) {
+            secim = "YANLIS";
+          }
+
+          if (secim) {
+            sonSecimZamani = simdiSn;
+            donutBitis = simdiSn + 2.0;
+            const dogruCevap = sorular[soruNo][1];
+
+            if (secim === dogruCevap) {
+              puan += 10;
+              feedbackBanner.textContent = "HARİKA! DOĞRU CEVAP (+10)";
+              feedbackBanner.style.color = "#4ade80";
+              feedbackBanner.style.border = "2px solid #4ade80";
+            } else {
+              feedbackBanner.textContent = `YANLIŞ! DOĞRUSU: ${dogruCevap === "DOGRU" ? "DOĞRU" : "YANLIŞ"}`;
+              feedbackBanner.style.color = "#f87171";
+              feedbackBanner.style.border = "2px solid #f87171";
+            }
+
+            soruNo += 1;
+            arayuzuGuncelle();
+          }
+        }
+      }
+
+      requestAnimationFrame(tahminDongusu);
+    }
+
+    modeliYukle();
+  </script>
+</body>
+</html>
